@@ -1,0 +1,130 @@
+blueprint:
+name: Dual Motion Lights with Dim Warning
+description: >
+Turn on a light when either of two motion sensors detects motion.
+When both are clear, wait, dim to a set level, then turn off.
+domain: automation
+input:
+motion_sensor_1:
+name: Motion Sensor 1
+selector:
+entity:
+domain: binary_sensor
+device_class: motion
+
+```
+motion_sensor_2:
+  name: Motion Sensor 2
+  selector:
+    entity:
+      domain: binary_sensor
+      device_class: motion
+
+target_light:
+  name: Light / Switch
+  selector:
+    entity:
+      domain: light
+
+total_timeout:
+  name: Total timeout before off
+  default: "00:02:00"
+  selector:
+    duration:
+
+dim_time:
+  name: Time before off to dim
+  default: "00:00:30"
+  selector:
+    duration:
+
+dim_level:
+  name: Dim level (%)
+  default: 30
+  selector:
+    number:
+      min: 1
+      max: 100
+      unit_of_measurement: "%"
+```
+
+mode: restart
+
+trigger:
+
+* platform: state
+  entity_id: !input motion_sensor_1
+  to: "on"
+* platform: state
+  entity_id: !input motion_sensor_2
+  to: "on"
+* platform: state
+  entity_id: !input motion_sensor_1
+  to: "off"
+* platform: state
+  entity_id: !input motion_sensor_2
+  to: "off"
+
+variables:
+total: !input total_timeout
+dim: !input dim_time
+dim_pct: !input dim_level
+
+action:
+
+* choose:
+
+  * conditions:
+
+    * condition: template
+      value_template: "{{ trigger.to_state.state == 'on' }}"
+      sequence:
+    * service: light.turn_on
+      target:
+      entity_id: !input target_light
+
+  * conditions:
+
+    * condition: template
+      value_template: "{{ trigger.to_state.state == 'off' }}"
+      sequence:
+
+    * condition: state
+      entity_id: !input motion_sensor_1
+      state: "off"
+
+    * condition: state
+      entity_id: !input motion_sensor_2
+      state: "off"
+
+    * delay:
+      seconds: >
+      {{ (as_timedelta(total) - as_timedelta(dim)).total_seconds() | int }}
+
+    * condition: state
+      entity_id: !input motion_sensor_1
+      state: "off"
+
+    * condition: state
+      entity_id: !input motion_sensor_2
+      state: "off"
+
+    * service: light.turn_on
+      target:
+      entity_id: !input target_light
+      data:
+      brightness_pct: "{{ dim_pct }}"
+
+    * delay: !input dim_time
+
+    * condition: state
+      entity_id: !input motion_sensor_1
+      state: "off"
+
+    * condition: state
+      entity_id: !input motion_sensor_2
+      state: "off"
+
+    * service: light.turn_off
+      target:
+      entity_id: !input target_light
